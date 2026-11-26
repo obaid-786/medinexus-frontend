@@ -1,0 +1,127 @@
+/* ---------------------------------------------------------------
+   Floating chat widget animations
+   --------------------------------------------------------------- */
+
+.chat-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 60px;
+  height: 60px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #14b8a6, #0f766e);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 14px 30px -8px rgba(15, 118, 110, 0.7);
+  z-index: 60;
+  transition: transform 0.2s ease;
+}
+
+.chat-fab:hover {
+  transform: scale(1.07);
+}
+
+.chat-fab::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(45, 212, 191, 0.7);
+  animation: pulseRing 2.2s ease-out infinite;
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(1); opacity: 0.9; }
+  70% { transform: scale(1.55); opacity: 0; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+.chat-popup {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  background: white;
+  border-radius: 16px;
+  padding: 12px 16px;
+  box-shadow: 0 16px 40px -16px rgba(15, 23, 42, 0.4);
+  border: 1px solid #ccfbf1;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f766e;
+  z-index: 60;
+  animation: popIn 0.45s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.chat-popup::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  right: 26px;
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-right: 1px solid #ccfbf1;
+  border-bottom: 1px solid #ccfbf1;
+  transform: rotate(45deg);
+}
+
+@keyframes popIn {
+  0% { opacity: 0; transform: translateY(14px) scale(0.85); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.chat-window {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  height: 520px;
+  max-height: calc(100vh - 140px);
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 61;
+  animation: popIn 0.35s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.chat-message {
+  animation: slideIn 0.28s ease-out;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.typing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #14b8a6;
+  display: inline-block;
+  margin-right: 4px;
+  animation: typingBounce 1.2s infinite ease-in-out;
+}
+
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-6px); opacity: 1; }
+}
+
+.handoff-banner {
+  animation: bannerPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes bannerPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
+}

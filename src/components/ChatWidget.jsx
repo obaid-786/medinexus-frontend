@@ -1,99 +1,214 @@
-import { useState, useEffect, useRef } from 'react';
-import { MessageSquare, X, Send } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bot, Send, Video, X } from 'lucide-react';
+import { WS_BASE } from '../api/client';
+import VideoCallModal from './VideoCallModal.jsx';
+
+const SUGGESTIONS = [
+  'I have a fever and cough',
+  'What does a CBC test check?',
+  'I need to talk to a human',
+];
 
 export default function ChatWidget({ patientId }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([{ sender: 'AI', text: 'Hello! I am your AI assistant. How can I help you today?' }]);
+  const [open, setOpen] = useState(false);
+  const [showPopup, setShowPopup] = useState(false);
+  const [messages, setMessages] = useState([
+    {
+      role: 'assistant',
+      content:
+        "Hi! I'm MediCare AI. Describe your symptoms and I'll help — I can also escalate you to a human specialist.",
+    },
+  ]);
   const [input, setInput] = useState('');
-  const [showPopup, setShowPopup] = useState(true);
-  const ws = useRef(null);
+  const [typing, setTyping] = useState(false);
+  const [handoff, setHandoff] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
+  const [connected, setConnected] = useState(false);
 
+  const wsRef = useRef(null);
+  const bottomRef = useRef(null);
+
+  // Animated "Need help? Use me!" popup
   useEffect(() => {
-    const timer = setTimeout(() => setShowPopup(false), 10000);
-    return () => clearTimeout(timer);
+    const t = setTimeout(() => setShowPopup(true), 3000);
+    const t2 = setTimeout(() => setShowPopup(false), 12000);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(t2);
+    };
   }, []);
 
+  // WebSocket lifecycle
   useEffect(() => {
-    if (isOpen && !ws.current) {
-      ws.current = new WebSocket(`ws://localhost:8000/ws/chat/${patientId}`);
-      ws.current.onmessage = (event) => {
+    const ws = new WebSocket(`${WS_BASE}/ws/chat/${patientId}`);
+    wsRef.current = ws;
+
+    ws.onopen = () => setConnected(true);
+    ws.onclose = () => setConnected(false);
+    ws.onerror = () => setConnected(false);
+
+    ws.onmessage = (event) => {
+      try {
         const data = JSON.parse(event.data);
-        setMessages((prev) => [...prev, { sender: 'AI', text: data.message }]);
-      };
-    }
-    return () => {
-      if (ws.current) {
-        ws.current.close();
-        ws.current = null;
+        if (data.type === 'message') {
+          setMessages((prev) => [...prev, { role: 'assistant', content: data.message }]);
+          if (data.handoff_required) setHandoff(true);
+        }
+      } catch {
+        /* ignore malformed frames */
+      } finally {
+        setTyping(false);
       }
     };
-  }, [isOpen, patientId]);
 
-  const sendMessage = () => {
-    if (!input.trim() || !ws.current) return;
-    setMessages((prev) => [...prev, { sender: 'User', text: input }]);
-    ws.current.send(input);
+    return () => {
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [patientId]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, typing, open]);
+
+  const send = (text) => {
+    const message = (text ?? input).trim();
+    if (!message) return;
+    setMessages((prev) => [...prev, { role: 'user', content: message }]);
     setInput('');
+    setTyping(true);
+    setShowPopup(false);
+
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'message', message }));
+    } else {
+      setTimeout(() => {
+        setTyping(false);
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: 'assistant',
+            content: 'Connection lost. Please refresh the page and try again.',
+          },
+        ]);
+      }, 400);
+    }
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
-      
-      {isOpen && (
-        <div className="bg-white w-80 sm:w-96 h-[500px] rounded-2xl shadow-2xl border border-gray-200 flex flex-col mb-4 overflow-hidden">
-          <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
-              <h3 className="font-semibold">Medical AI Assistant</h3>
-            </div>
-            <button onClick={() => setIsOpen(false)} className="hover:bg-blue-700 p-1 rounded">
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-gray-50">
-            {messages.map((msg, idx) => (
-              <div key={idx} className={`flex ${msg.sender === 'User' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`p-3 rounded-2xl max-w-[85%] text-sm ${
-                  msg.sender === 'User' 
-                    ? 'bg-blue-600 text-white rounded-br-sm' 
-                    : 'bg-white text-gray-800 border border-gray-200 rounded-bl-sm shadow-sm'
-                }`}>
-                  {msg.text}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="p-3 bg-white border-t border-gray-200 flex gap-2">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-              className="flex-1 bg-gray-100 rounded-full px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-              placeholder="Describe symptoms..."
-            />
-            <button onClick={sendMessage} className="bg-blue-600 text-white p-2 rounded-full hover:bg-blue-700 transition">
-              <Send className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {!isOpen && showPopup && (
-        <div className="animate-popup bg-white text-gray-800 text-sm font-medium px-4 py-2 rounded-full shadow-lg border border-gray-200 mb-3 mr-2 relative">
-          Need help? Use me!
-          <div className="absolute bottom-[-6px] right-6 w-3 h-3 bg-white border-b border-r border-gray-200 transform rotate-45"></div>
-        </div>
+    <>
+      {showPopup && !open && (
+        <button className="chat-popup" onClick={() => setOpen(true)}>
+          Need help? Use me! 👋
+        </button>
       )}
 
       <button
-        onClick={() => { setIsOpen(!isOpen); setShowPopup(false); }}
-        className="bg-blue-600 text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:bg-blue-700 hover:scale-105 transition-all duration-200"
+        className="chat-fab"
+        onClick={() => {
+          setOpen((v) => !v);
+          setShowPopup(false);
+        }}
+        aria-label="Open chat"
       >
-        {isOpen ? <X className="w-6 h-6" /> : <MessageSquare className="w-6 h-6" />}
+        {open ? <X size={24} /> : <Bot size={26} />}
       </button>
-    </div>
+
+      {open && (
+        <div className="chat-window">
+          <div className="bg-gradient-to-r from-brand-600 to-brand-800 text-white px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Bot size={18} />
+              <div>
+                <p className="text-sm font-semibold leading-tight">MediCare Assistant</p>
+                <p className="text-[11px] text-brand-100">
+                  {connected ? 'Online · LangGraph agents' : 'Reconnecting…'}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setCallOpen(true)}
+              className="bg-white/15 hover:bg-white/25 rounded-xl px-3 py-1.5 text-xs font-semibold flex items-center gap-1"
+            >
+              <Video size={14} /> Video
+            </button>
+          </div>
+
+          {handoff && (
+            <div className="handoff-banner bg-rose-50 border-b border-rose-100 px-4 py-2 text-[12px] text-rose-700 font-medium">
+              A human specialist has been notified and will join shortly.
+            </div>
+          )}
+
+          <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-slate-50">
+            {messages.map((m, idx) => (
+              <div
+                key={idx}
+                className={`chat-message flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                <div
+                  className={`max-w-[82%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap ${
+                    m.role === 'user'
+                      ? 'bg-brand-600 text-white rounded-br-md'
+                      : 'bg-white text-slate-700 border border-slate-100 rounded-bl-md'
+                  }`}
+                >
+                  {m.content}
+                </div>
+              </div>
+            ))}
+
+            {typing && (
+              <div className="flex justify-start">
+                <div className="bg-white border border-slate-100 rounded-2xl px-4 py-3">
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                  <span className="typing-dot" />
+                </div>
+              </div>
+            )}
+            <div ref={bottomRef} />
+          </div>
+
+          {messages.length <= 1 && (
+            <div className="px-3 pb-2 flex flex-wrap gap-2 bg-slate-50">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => send(s)}
+                  className="text-[11px] bg-white border border-slate-200 rounded-full px-3 py-1 text-slate-600 hover:border-brand-300 hover:text-brand-700"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+            className="flex items-center gap-2 border-t border-slate-100 px-3 py-3 bg-white"
+          >
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Describe your symptoms…"
+              className="flex-1 text-sm outline-none px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 focus:border-brand-400"
+            />
+            <button
+              type="submit"
+              className="h-10 w-10 grid place-items-center rounded-xl bg-brand-600 text-white hover:bg-brand-700"
+            >
+              <Send size={16} />
+            </button>
+          </form>
+        </div>
+      )}
+
+      <VideoCallModal open={callOpen} onClose={() => setCallOpen(false)} />
+    </>
   );
 }
