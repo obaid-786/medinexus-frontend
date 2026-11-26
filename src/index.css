@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+body {
+  background-color: #f3f4f6;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Animation for the Chatbot Popup */
+@keyframes floatFade {
+  0%, 100% { opacity: 0; transform: translateY(10px); }
+  20%, 80% { opacity: 1; transform: translateY(0); }
+}
+.animate-popup {
+  animation: floatFade 4s ease-in-out infinite;
+}
